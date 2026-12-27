@@ -1,3 +1,5 @@
+let ackTimer = null;
+
 function renderTabs() {
   const bar = document.getElementById('tabsBar');
   if (appState.tabs.length <= 1) {
@@ -86,14 +88,29 @@ function toggleRelay(ch) {
     showToast('Perangkat offline, tidak dapat mengubah relay');
     return;
   }
-  const nextState = runtime.relays[ch] === 1 ? 0 : 1;
+
+  const prevState = runtime.relays[ch];
+  const nextState = prevState === 1 ? 0 : 1;
   runtime.relays[ch] = nextState;
   renderGrid();
+
+  clearTimeout(ackTimer);
+  ackTimer = setTimeout(() => {
+    runtime.relays[ch] = prevState;
+    runtime.mqttDeviceOnline = false;
+    runtime.devOnline = false;
+    runtime.localBaseUrl = '';
+    renderGrid();
+    updateBadges();
+    showToast('Perangkat tidak merespons (Offline)');
+  }, 2500);
+
   sendCommand({ cmd: 'set', ch, state: nextState }, `/relay?ch=${ch}&state=${nextState}`);
 }
 
 function switchTab(index) {
   if (index < 0 || index >= appState.tabs.length) return;
+  clearTimeout(ackTimer);
   appState.activeTabIndex = index;
   saveAppState();
   runtime.relays = Array(16).fill(0);
@@ -155,4 +172,4 @@ renderGrid();
 updateBadges();
 connectMqtt();
 discoverAndPoll();
-pollInterval = setInterval(discoverAndPoll, 1000);
+pollInterval = setInterval(discoverAndPoll, 3500);
