@@ -1,29 +1,14 @@
 /*
  * ============================================================================
- * SMART RELAY ESP8266 (WEMOS D1 MINI) - PRO v2.1 FINAL
+ * SMART RELAY ESP8266 (WEMOS D1 MINI) - PRO v2.1 FINAL (AUTO-DISCOVERY)
  * ============================================================================
- * Fitur Lengkap:
- * 1. 6 Mode Hardware Fleksibel (/hwmode.json):
- *    - 0   : AUTO (4CH Direct jika tanpa I2C, atau 8CH PCF8574 jika I2C 0x20-0x27 ada)
- *    - 4   : 4CH Direct Pin (D1, D2, D5, D6 - Tanpa I2C)
- *    - 8   : 8CH PCF8574 Full Relay (I2C P0-P7)
- *    - 84  : 4CH PCF8574 Combo (Relay P0-P3 + Saklar Dinding P4-P7, debounce 60ms, Flip)
- *    - 16  : 16CH PCF8575 Full Relay (I2C P00-P17)
- *    - 168 : 8CH PCF8575 Combo (Relay P00-P07 + Saklar Dinding P10-P17, debounce 60ms, Flip)
- * 2. LittleFS Persistence:
- *    - /schedules.json (hingga 100 jadwal presisi HH:MM:SS WIB, aktif/nonaktif)
- *    - /wifi.json, /mqtt.json, /state.json, /pinmodes.json, /hwmode.json
- * 3. Pemulihan Listrik Padam:
- *    - Last State Restore langsung saat boot
- *    - Schedule Catch-Up otomatis begitu waktu NTP / HP sinkron
- * 4. Hardware Timer Mandiri: Pulse (detik) & Auto-OFF (menit)
- * 5. Waktu WIB (UTC+7): NTP + endpoint /synctime?epoch=... (offline/AP HP sync)
- * 6. Smart Dual WiFi (WIFI_AP_STA - Opsi B):
- *    - AP unik SmartRelay_AP_XXXX (pass: 12345678, IP 192.168.4.1) & mDNS smartrelay-xxxx.local
- *    - AP aktif saat boot / WiFi putus >15 detik, otomatis mati 5 detik setelah STA terhubung
- *    - Pemicu AP darurat: tahan pin D3 (GPIO 0) ke GND 3 detik
- *    - Auto-reconnect WiFi tiap 30 detik
- * 7. EMQX Cloud MQTT TLS port 8883 (LWT online/offline, buffer 8192)
+ * Pengaturan Arduino IDE:
+ * - Board          : LOLIN(WEMOS) D1 R2 & mini
+ * - CPU Frequency  : 160 MHz (atau 80 MHz)
+ * - Flash Size     : 4MB (FS:2MB OTA:~1019KB) -> WAJIB ada FS untuk LittleFS
+ * - IwIP Variant   : v2 Lower Memory
+ * - Erase Flash    : "All Flash Contents" (upload pertama), "Only Sketch" (berikutnya)
+ * - Library Wajib  : ArduinoJson (v6/v7) & PubSubClient (v2.8+)
  * ============================================================================
  */
 
@@ -45,7 +30,7 @@
 #define PIN_SDA        D2  // GPIO 4
 #define PIN_SCL        D1  // GPIO 5
 
-const uint8_t DIRECT_PINS[4] = { D1, D2, D5, D6 }; // Mode 4 & Mode 0 (tanpa I2C)
+const uint8_t DIRECT_PINS[4] = { D1, D2, D5, D6 };
 
 #define MAX_CHANNELS   16
 #define MAX_SCHEDULES  100
@@ -79,7 +64,7 @@ String mdnsName = "";
 // Konfigurasi tersimpan
 int hwMode = 0;                 // 0, 4, 8, 84, 16, 168
 int activeChannels = 4;         // 4, 8, atau 16
-uint8_t i2cAddr = 0x20;         // Alamat I2C terdeteksi (0x20 - 0x27)
+uint8_t i2cAddr = 0x20;
 bool i2cFound = false;
 
 String wifiSsid = "";
@@ -92,13 +77,11 @@ String mqttPass = "";
 String mqttTopic = "smartrelay/default";
 
 uint8_t relayState[MAX_CHANNELS] = {0};
-uint8_t pinLogic[MAX_CHANNELS]   = {0}; // 0 = Active LOW (ON LOW), 1 = Active HIGH (ON HIGH)
+uint8_t pinLogic[MAX_CHANNELS]   = {0}; // 0 = Active LOW, 1 = Active HIGH
 String  chNames[MAX_CHANNELS];
 
-// Timer mandiri (sisa detik countdown; 0 = tidak aktif)
 uint32_t timerRemainSec[MAX_CHANNELS] = {0};
 
-// Jadwal (hingga 100)
 ScheduleItem schedules[MAX_SCHEDULES];
 int scheduleCount = 0;
 
@@ -142,12 +125,8 @@ void runScheduleCatchUp();
 // ============================================================================
 time_t getCurrentEpoch() {
   time_t nowSys = time(nullptr);
-  if (nowSys > 1700000000) {
-    return nowSys;
-  }
-  if (manualEpochOffset > 0) {
-    return (millis() / 1000) + manualEpochOffset;
-  }
+  if (nowSys > 1700000000) return nowSys;
+  if (manualEpochOffset > 0) return (millis() / 1000) + manualEpochOffset;
   return 0;
 }
 
@@ -159,9 +138,7 @@ void setManualEpoch(uint32_t epoch) {
   tv.tv_usec = 0;
   settimeofday(&tv, nullptr);
   timeSynced = true;
-  if (!catchUpDone) {
-    runScheduleCatchUp();
-  }
+  if (!catchUpDone) runScheduleCatchUp();
 }
 
 void getWibTm(time_t epoch, struct tm &outTm) {
@@ -177,9 +154,7 @@ uint8_t scanI2CAddress() {
   Wire.setClock(100000);
   for (uint8_t addr = 0x20; addr <= 0x27; addr++) {
     Wire.beginTransmission(addr);
-    if (Wire.endTransmission() == 0) {
-      return addr;
-    }
+    if (Wire.endTransmission() == 0) return addr;
   }
   return 0;
 }
@@ -189,18 +164,14 @@ void setupHardwareMode() {
   lastStableSw = 0xFF;
   lastRawSw = 0xFF;
 
-  // Mode 4 memakai D1 & D2 sebagai GPIO Relay langsung, I2C tidak diaktifkan
   if (hwMode == 4) {
     i2cFound = false;
     activeChannels = 4;
-    for (int i = 0; i < 4; i++) {
-      pinMode(DIRECT_PINS[i], OUTPUT);
-    }
+    for (int i = 0; i < 4; i++) pinMode(DIRECT_PINS[i], OUTPUT);
     applyHardwareOutputs();
     return;
   }
 
-  // Mode lain (0, 8, 84, 16, 168) mengecek I2C pada D2(SDA) & D1(SCL)
   uint8_t found = scanI2CAddress();
   if (found != 0) {
     i2cAddr = found;
@@ -215,9 +186,7 @@ void setupHardwareMode() {
       activeChannels = 8;
     } else {
       activeChannels = 4;
-      for (int i = 0; i < 4; i++) {
-        pinMode(DIRECT_PINS[i], OUTPUT);
-      }
+      for (int i = 0; i < 4; i++) pinMode(DIRECT_PINS[i], OUTPUT);
     }
   } else if (hwMode == 8) {
     activeChannels = 8;
@@ -249,8 +218,8 @@ uint8_t readPCF8574() {
 
 void writePCF8575(uint16_t data) {
   Wire.beginTransmission(i2cAddr);
-  Wire.write((uint8_t)(data & 0xFF));        // Port 0 (P00-P07)
-  Wire.write((uint8_t)((data >> 8) & 0xFF)); // Port 1 (P10-P17)
+  Wire.write((uint8_t)(data & 0xFF));
+  Wire.write((uint8_t)((data >> 8) & 0xFF));
   Wire.endTransmission();
 }
 
@@ -265,8 +234,6 @@ uint16_t readPCF8575() {
 }
 
 bool getPhysicalPinLevel(int ch) {
-  // pinLogic[ch] == 0 -> Active LOW (ON = LOW/0, OFF = HIGH/1)
-  // pinLogic[ch] == 1 -> Active HIGH (ON = HIGH/1, OFF = LOW/0)
   bool on = (relayState[ch] == 1);
   return (pinLogic[ch] == 0) ? !on : on;
 }
@@ -289,7 +256,6 @@ void applyHardwareOutputs() {
   }
 
   if (hwMode == 84) {
-    // P0-P3 = Relay, P4-P7 = Input Saklar (bit 1 = quasi-bidirectional input pull-up)
     uint8_t outByte = 0xF0;
     for (int i = 0; i < 4; i++) {
       if (getPhysicalPinLevel(i)) outByte |= (1 << i);
@@ -308,7 +274,6 @@ void applyHardwareOutputs() {
   }
 
   if (hwMode == 168) {
-    // P00-P07 = Relay, P10-P17 = Input Saklar (high byte 0xFF = input pull-up)
     uint16_t outWord = 0xFF00;
     for (int i = 0; i < 8; i++) {
       if (getPhysicalPinLevel(i)) outWord |= (1 << i);
@@ -326,9 +291,7 @@ void setRelayState(int ch, uint8_t state, bool triggerBroadcast = true) {
     stateDirty = true;
   }
   applyHardwareOutputs();
-  if (triggerBroadcast) {
-    broadcastState();
-  }
+  if (triggerBroadcast) broadcastState();
 }
 
 // ============================================================================
@@ -343,11 +306,11 @@ void pollComboSwitches() {
 
   if (hwMode == 84) {
     uint8_t portVal = readPCF8574();
-    rawBits = (portVal >> 4) & 0x0F; // P4-P7
+    rawBits = (portVal >> 4) & 0x0F;
     swCount = 4;
   } else if (hwMode == 168) {
     uint16_t portVal = readPCF8575();
-    rawBits = (uint8_t)((portVal >> 8) & 0xFF); // P10-P17
+    rawBits = (uint8_t)((portVal >> 8) & 0xFF);
     swCount = 8;
   }
 
@@ -371,7 +334,6 @@ void pollComboSwitches() {
       bool anyChanged = false;
       for (int i = 0; i < swCount; i++) {
         if (diff & (1 << i)) {
-          // State-Change Flip: membalik status relay setiap saklar berubah posisi
           relayState[i] = relayState[i] ? 0 : 1;
           timerRemainSec[i] = 0;
           stateDirty = true;
@@ -396,19 +358,15 @@ void loadAllConfigs() {
     relayState[i] = 0;
   }
 
-  // 1. /hwmode.json
   if (LittleFS.exists("/hwmode.json")) {
     File f = LittleFS.open("/hwmode.json", "r");
     if (f) {
       StaticJsonDocument<128> doc;
-      if (!deserializeJson(doc, f)) {
-        hwMode = doc["mode"] | 0;
-      }
+      if (!deserializeJson(doc, f)) hwMode = doc["mode"] | 0;
       f.close();
     }
   }
 
-  // 2. /pinmodes.json (logika pin + nama channel)
   if (LittleFS.exists("/pinmodes.json")) {
     File f = LittleFS.open("/pinmodes.json", "r");
     if (f) {
@@ -427,7 +385,6 @@ void loadAllConfigs() {
     }
   }
 
-  // 3. /state.json (Last State Restore)
   if (LittleFS.exists("/state.json")) {
     File f = LittleFS.open("/state.json", "r");
     if (f) {
@@ -442,7 +399,6 @@ void loadAllConfigs() {
     }
   }
 
-  // 4. /wifi.json
   if (LittleFS.exists("/wifi.json")) {
     File f = LittleFS.open("/wifi.json", "r");
     if (f) {
@@ -455,7 +411,6 @@ void loadAllConfigs() {
     }
   }
 
-  // 5. /mqtt.json
   if (LittleFS.exists("/mqtt.json")) {
     File f = LittleFS.open("/mqtt.json", "r");
     if (f) {
@@ -473,7 +428,6 @@ void loadAllConfigs() {
     mqttTopic = "smartrelay/" + chipSuffix;
   }
 
-  // 6. /schedules.json (100 jadwal)
   if (LittleFS.exists("/schedules.json")) {
     File f = LittleFS.open("/schedules.json", "r");
     if (f) {
@@ -527,9 +481,7 @@ void saveStateFile() {
   if (!f) return;
   StaticJsonDocument<512> doc;
   JsonArray arr = doc.createNestedArray("relays");
-  for (int i = 0; i < MAX_CHANNELS; i++) {
-    arr.add(relayState[i]);
-  }
+  for (int i = 0; i < MAX_CHANNELS; i++) arr.add(relayState[i]);
   serializeJson(doc, f);
   f.close();
   stateDirty = false;
@@ -587,7 +539,7 @@ void runScheduleCatchUp() {
 
   struct tm tNow;
   getWibTm(nowEp, tNow);
-  uint8_t todayBit = (1 << tNow.tm_wday); // 0=Minggu .. 6=Sabtu
+  uint8_t todayBit = (1 << tNow.tm_wday);
   uint32_t nowSecOfDay = tNow.tm_hour * 3600 + tNow.tm_min * 60 + tNow.tm_sec;
 
   int bestSec[MAX_CHANNELS];
@@ -627,7 +579,6 @@ void runScheduleCatchUp() {
 }
 
 void tickSecondEngine() {
-  // 1. Update Hardware Timer (Pulse & Auto-OFF)
   bool timerChanged = false;
   for (int i = 0; i < MAX_CHANNELS; i++) {
     if (timerRemainSec[i] > 0) {
@@ -644,16 +595,12 @@ void tickSecondEngine() {
     broadcastState();
   }
 
-  // 2. Cek Sinkronisasi NTP & Jalankan Catch-Up sekali setelah waktu valid
   time_t nowEp = getCurrentEpoch();
   if (nowEp > 1700000000) {
     timeSynced = true;
-    if (!catchUpDone) {
-      runScheduleCatchUp();
-    }
+    if (!catchUpDone) runScheduleCatchUp();
   }
 
-  // 3. Cek Eksekusi Jadwal Presisi Detik (HH:MM:SS)
   if (!timeSynced || scheduleCount == 0) return;
   if ((uint32_t)nowEp == lastCheckedEpoch) return;
   lastCheckedEpoch = (uint32_t)nowEp;
@@ -686,7 +633,7 @@ void tickSecondEngine() {
 }
 
 // ============================================================================
-// SERIALISASI JSON STATE & SCHEDULES
+// SERIALISASI JSON STATE (TERMASUK AUTO-DISCOVERY TOPIC & IP)
 // ============================================================================
 String buildStateJson() {
   DynamicJsonDocument doc(2048);
@@ -695,6 +642,8 @@ String buildStateJson() {
   doc["i2c"]      = i2cFound;
   doc["epoch"]    = (uint32_t)getCurrentEpoch();
   doc["mdns"]     = mdnsName + ".local";
+  doc["topic"]    = mqttTopic;
+  doc["ip"]       = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : "";
 
   JsonArray rArr = doc.createNestedArray("relays");
   JsonArray tArr = doc.createNestedArray("timers");
@@ -778,7 +727,6 @@ void initWiFiAndMDNS() {
 }
 
 void manageWiFiAndAP() {
-  // 1. Cek tombol fisik D3 (GPIO 0) ditahan ke GND selama 3 detik
   if (digitalRead(PIN_AP_TRIGGER) == LOW) {
     if (apBtnPressStart == 0) {
       apBtnPressStart = millis();
@@ -791,7 +739,6 @@ void manageWiFiAndAP() {
     apBtnPressStart = 0;
   }
 
-  // 2. Logika Opsi B: AP mati 5 detik setelah STA terhubung, hidup lagi jika putus >15 detik
   if (WiFi.status() == WL_CONNECTED) {
     wifiLostSinceMs = 0;
     if (wifiConnectedAtMs == 0) {
@@ -803,13 +750,10 @@ void manageWiFiAndAP() {
     }
   } else {
     wifiConnectedAtMs = 0;
-    if (wifiLostSinceMs == 0) {
-      wifiLostSinceMs = millis();
-    }
+    if (wifiLostSinceMs == 0) wifiLostSinceMs = millis();
     if (!apActive && (millis() - wifiLostSinceMs >= 15000)) {
       startEmergencyAP();
     }
-    // Auto-reconnect tiap 30 detik jika SSID tersimpan
     if (wifiSsid.length() > 0 && (millis() - lastWifiRetryMs >= 30000)) {
       lastWifiRetryMs = millis();
       WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
@@ -852,9 +796,7 @@ void handleCommandJson(JsonDocument &doc) {
     int ch = doc["ch"] | -1;
     if (ch >= 0 && ch < MAX_CHANNELS) {
       pinLogic[ch] = (doc["mode"] | 0) ? 1 : 0;
-      if (doc.containsKey("name")) {
-        chNames[ch] = doc["name"].as<String>();
-      }
+      if (doc.containsKey("name")) chNames[ch] = doc["name"].as<String>();
       savePinModesFile();
       applyHardwareOutputs();
       broadcastState();
@@ -899,9 +841,7 @@ void handleCommandJson(JsonDocument &doc) {
     uint32_t id = doc["id"] | 0;
     for (int i = 0; i < scheduleCount; i++) {
       if (schedules[i].id == id) {
-        for (int j = i; j < scheduleCount - 1; j++) {
-          schedules[j] = schedules[j + 1];
-        }
+        for (int j = i; j < scheduleCount - 1; j++) schedules[j] = schedules[j + 1];
         scheduleCount--;
         break;
       }
@@ -913,25 +853,24 @@ void handleCommandJson(JsonDocument &doc) {
     mqttPort  = doc["port"]  | 8883;
     mqttUser  = doc["user"]  | mqttUser;
     mqttPass  = doc["pass"]  | mqttPass;
-    mqttTopic = doc["topic"] | mqttTopic;
+    String incomingTopic = doc["topic"] | "";
+    if (incomingTopic.length() > 0 && !incomingTopic.startsWith("smartrelay/auto_") && incomingTopic != "smartrelay/default") {
+      mqttTopic = incomingTopic;
+    }
     saveMqttFile();
     mqtt.disconnect();
   } else if (cmd == "set_wifi") {
     wifiSsid = doc["ssid"] | "";
     wifiPass = doc["pass"] | "";
     saveWifiFile();
-    if (wifiSsid.length() > 0) {
-      WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-    }
+    if (wifiSsid.length() > 0) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   }
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   DynamicJsonDocument doc(2048);
   DeserializationError err = deserializeJson(doc, payload, length);
-  if (!err) {
-    handleCommandJson(doc);
-  }
+  if (!err) handleCommandJson(doc);
 }
 
 void manageMQTT() {
@@ -960,7 +899,7 @@ void manageMQTT() {
 }
 
 // ============================================================================
-// HTTP REST API ENDPOINTS (LOKAL & MODE AP 192.168.4.1)
+// HTTP REST API ENDPOINTS
 // ============================================================================
 void sendCorsHeaders() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -1007,9 +946,7 @@ void handleHttpPinMode() {
   int mode = server.arg("mode").toInt();
   if (ch >= 0 && ch < MAX_CHANNELS) {
     pinLogic[ch] = mode ? 1 : 0;
-    if (server.hasArg("name") && server.arg("name").length() > 0) {
-      chNames[ch] = server.arg("name");
-    }
+    if (server.hasArg("name") && server.arg("name").length() > 0) chNames[ch] = server.arg("name");
     savePinModesFile();
     applyHardwareOutputs();
     broadcastState();
@@ -1082,9 +1019,7 @@ void handleHttpScheduleDel() {
   uint32_t id = strtoul(server.arg("id").c_str(), nullptr, 10);
   for (int i = 0; i < scheduleCount; i++) {
     if (schedules[i].id == id) {
-      for (int j = i; j < scheduleCount - 1; j++) {
-        schedules[j] = schedules[j + 1];
-      }
+      for (int j = i; j < scheduleCount - 1; j++) schedules[j] = schedules[j + 1];
       scheduleCount--;
       break;
     }
@@ -1100,10 +1035,15 @@ void handleHttpMqtt() {
   if (server.hasArg("port"))  mqttPort  = server.arg("port").toInt();
   if (server.hasArg("user"))  mqttUser  = server.arg("user");
   if (server.hasArg("pass"))  mqttPass  = server.arg("pass");
-  if (server.hasArg("topic")) mqttTopic = server.arg("topic");
+  if (server.hasArg("topic")) {
+    String incomingTopic = server.arg("topic");
+    if (incomingTopic.length() > 0 && !incomingTopic.startsWith("smartrelay/auto_") && incomingTopic != "smartrelay/default") {
+      mqttTopic = incomingTopic;
+    }
+  }
   saveMqttFile();
   mqtt.disconnect();
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.send(200, "application/json", buildStateJson());
 }
 
 void handleHttpWifi() {
@@ -1155,7 +1095,6 @@ void setup() {
   Serial.begin(115200);
   pinMode(PIN_AP_TRIGGER, INPUT_PULLUP);
 
-  // Buat identitas unik dari Chip ID
   uint32_t chipId = ESP.getChipId();
   char buf[8];
   snprintf(buf, sizeof(buf), "%04X", (uint16_t)(chipId & 0xFFFF));
@@ -1172,14 +1111,10 @@ void setup() {
     LittleFS.begin();
   }
 
-  // Muat konfigurasi & pulihkan status terakhir relay (Last State Restore)
   loadAllConfigs();
   setupHardwareMode();
 
-  // Konfigurasi NTP (UTC; offset WIB +7 dihitung pada getWibTm)
   configTime(0, 0, "pool.ntp.org", "id.pool.ntp.org", "google.com");
-
-  // Buffer MQTT 8192 byte sesuai spesifikasi
   mqtt.setBufferSize(8192);
 
   initWiFiAndMDNS();
@@ -1198,13 +1133,11 @@ void loop() {
   manageMQTT();
   pollComboSwitches();
 
-  // Tick tiap 1 detik untuk Hardware Timer & Jadwal Presisi Detik
   if (millis() - lastSecondTickMs >= 1000) {
     lastSecondTickMs += 1000;
     tickSecondEngine();
   }
 
-  // Simpan state ke LittleFS dengan jeda 1.5 detik agar flash awet
   if (stateDirty && (millis() - lastStateSaveMs >= 1500)) {
     lastStateSaveMs = millis();
     saveStateFile();
