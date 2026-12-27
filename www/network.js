@@ -1,6 +1,6 @@
 let mqttClient = null;
 let pollInterval = null;
-runtime.mqttDeviceOnline = false;
+let currentSubTopic = '';
 
 async function probeLocalEndpoint(baseUrl) {
   const ctrl = new AbortController();
@@ -17,6 +17,8 @@ async function probeLocalEndpoint(baseUrl) {
 }
 
 async function discoverAndPoll() {
+  if (document.hidden) return;
+
   const tab = getActiveTab();
   const candidates = ['http://192.168.4.1'];
   if (tab.localIp) candidates.push(`http://${tab.localIp}`);
@@ -51,7 +53,6 @@ async function discoverAndPoll() {
     runtime.localBaseUrl = '';
     if (runtime.mqttConnected) {
       runtime.activeRoute = 'mqtt';
-      // Hemat kuota: ikuti status LWT real-time dari broker EMQX tanpa spam ping
       runtime.devOnline = runtime.mqttDeviceOnline;
     } else {
       runtime.activeRoute = 'none';
@@ -61,15 +62,24 @@ async function discoverAndPoll() {
   updateBadges();
 }
 
-function connectMqtt() {
+function disconnectMqtt() {
   if (mqttClient) {
     try { mqttClient.end(true); } catch (e) {}
     mqttClient = null;
   }
+  currentSubTopic = '';
+  runtime.mqttConnected = false;
   runtime.mqttDeviceOnline = false;
+  if (!runtime.localBaseUrl) runtime.devOnline = false;
+  updateBadges();
+}
+
+function connectMqtt() {
+  if (document.hidden) return;
+  disconnectMqtt();
+
   const { host, wssPort, user, pass } = appState.mqtt;
   if (!host || typeof mqtt === 'undefined') {
-    runtime.mqttConnected = false;
     updateBadges();
     return;
   }
@@ -83,6 +93,7 @@ function connectMqtt() {
       username: user,
       password: pass,
       clean: true,
+      keepalive: 60,
       reconnectPeriod: 4000,
       connectTimeout: 8000
     });
@@ -145,24 +156,46 @@ function connectMqtt() {
       }
     });
   } catch (e) {
-    runtime.mqttConnected = false;
-    runtime.mqttDeviceOnline = false;
-    updateBadges();
+    disconnectMqtt();
   }
 }
 
 function subscribeActiveTab() {
   if (!mqttClient || !mqttClient.connected) return;
-  runtime.mqttDeviceOnline = false;
   const tab = getActiveTab();
+
+  if (currentSubTopic && currentSubTopic !== tab.topic) {
+    mqttClient.unsubscribe([
+      `${currentSubTopic}/status`,
+      `${currentSubTopic}/state`,
+      `${currentSubTopic}/schedules`,
+      `${currentSubTopic}/wifiscan`
+    ]);
+  }
+
+  currentSubTopic = tab.topic;
+  runtime.mqttDeviceOnline = false;
   mqttClient.subscribe(`${tab.topic}/status`);
   mqttClient.subscribe(`${tab.topic}/state`);
   mqttClient.subscribe(`${tab.topic}/schedules`);
   mqttClient.subscribe(`${tab.topic}/wifiscan`);
-  mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
+
+  if (!runtime.localBaseUrl) {
+    mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
+  }
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    disconnectMqtt();
+  } else {
+    connectMqtt();
+    discoverAndPoll();
+  }
+});
+
 function applyDevicePayload(data) {
+  if (typeof ackTimer !== 'undefined') clearTimeout(ackTimer);
   const tab = getActiveTab();
   let needSave = false;
 
@@ -201,6 +234,12 @@ function applyDevicePayload(data) {
   if (Array.isArray(data.pinmodes)) {
     for (let i = 0; i < 16; i++) {
       if (typeof data.pinmodes[i] !== 'undefined') tab.pinModes[i] = Number(data.pinmodes[i]);
+    }
+    needSave = true;
+  }
+  if (Array.isArray(data.startup)) {
+    for (let i = 0; i < 16; i++) {
+      if (typeof data.startup[i] !== 'undefined') tab.startupModes[i] = Number(data.startup[i]);
     }
     needSave = true;
   }
