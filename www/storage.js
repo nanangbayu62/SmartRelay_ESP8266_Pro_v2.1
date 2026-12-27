@@ -20,6 +20,7 @@ const DEFAULT_STATE = {
       channelCount: 4,
       names: Array.from({ length: 16 }, (_, i) => `Relay ${i + 1}`),
       pinModes: Array(16).fill(0),
+      startupModes: Array(16).fill(0),
       schedules: []
     }
   ]
@@ -31,6 +32,7 @@ let runtime = {
   relays: Array(16).fill(0),
   timers: Array(16).fill(0),
   mqttConnected: false,
+  mqttDeviceOnline: false,
   devOnline: false,
   activeRoute: 'none',
   localBaseUrl: '',
@@ -47,6 +49,8 @@ function loadAppState() {
     if (!parsed.tabs || !parsed.tabs.length) parsed.tabs = DEFAULT_STATE.tabs;
     parsed.tabs.forEach(t => {
       if (!Array.isArray(t.schedules)) t.schedules = [];
+      if (!Array.isArray(t.pinModes)) t.pinModes = Array(16).fill(0);
+      if (!Array.isArray(t.startupModes)) t.startupModes = Array(16).fill(0);
       if (typeof t.localIp === 'undefined') t.localIp = '';
     });
     return Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
@@ -63,6 +67,7 @@ function getActiveTab() {
   if (appState.activeTabIndex >= appState.tabs.length) appState.activeTabIndex = 0;
   const tab = appState.tabs[appState.activeTabIndex];
   if (!Array.isArray(tab.schedules)) tab.schedules = [];
+  if (!Array.isArray(tab.startupModes)) tab.startupModes = Array(16).fill(0);
   return tab;
 }
 
