@@ -91,7 +91,7 @@
     </div>
   </div>
 
-  <!-- MODAL 2: EDIT CHANNEL & TIMER & JADWAL CHANNEL -->
+  <!-- MODAL 2: EDIT CHANNEL, POWER-ON STARTUP & TIMER -->
   <div id="modalChannel" class="modal-backdrop" onclick="closeModalOnBg(event, 'modalChannel')">
     <div class="modal">
       <div class="modal-head">
@@ -99,7 +99,7 @@
         <button class="icon-btn" onclick="closeModal('modalChannel')">✕</button>
       </div>
       <div class="modal-body">
-        <div class="sec-title">Identitas & Logika Relay</div>
+        <div class="sec-title">Identitas, Logika & Kondisi Startup</div>
         <div class="field">
           <label>Nama Perangkat / Beban</label>
           <input type="text" id="editChName" placeholder="Contoh: Lampu Teras" maxlength="24" />
@@ -111,7 +111,15 @@
             <option value="1">Active HIGH (ON HIGH - SSR / Transistor)</option>
           </select>
         </div>
-        <button class="btn btn-primary" onclick="saveChannelConfig()">Simpan Nama & Logika</button>
+        <div class="field">
+          <label>Kondisi Saat Listrik Menyala (Power-On Startup)</label>
+          <select id="editChStartup">
+            <option value="0">Last State (Ikuti Kondisi Terakhir)</option>
+            <option value="1">Always OFF (Selalu Mati - Aman untuk Pompa)</option>
+            <option value="2">Always ON (Selalu Menyala Otomatis)</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="saveChannelConfig()">Simpan Pengaturan Channel</button>
 
         <hr class="sep" />
         <div class="sec-title">Hardware Timer Mandiri (ESP8266)</div>
@@ -225,7 +233,7 @@
             </div>
           </div>
         </div>
-        <button class="btn btn-primary" onclick="saveMqttConfig()">Simpan Broker ke APK & Kirim ke ESP</button>
+        <button class="btn btn-primary" onclick="saveMqttConfig()">Simpan Broker</button>
 
         <hr class="sep" />
         <!-- 5. WIFI ESP8266 -->
@@ -249,13 +257,25 @@
           <button class="btn btn-primary btn-sm" onclick="saveWifiConfig()">Kirim WiFi ke ESP</button>
         </div>
 
+        <hr class="sep" />
+        <!-- 6. OTA UPDATE & BACKUP / RESTORE -->
+        <div class="sec-title">6. OTA Firmware & Backup Konfigurasi</div>
+        <button class="btn btn-secondary" onclick="openOtaPage()">🚀 Buka Halaman OTA Update Firmware (.bin)</button>
+        <div class="row-2">
+          <button class="btn btn-secondary btn-sm" onclick="exportBackupJson()">⬇ Ekspor Backup (.json)</button>
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('importFile').click()">⬆ Impor Backup (.json)</button>
+          <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importBackupJson(event)" />
+        </div>
+
       </div>
     </div>
   </div>
 
   <script src="storage.js"></script>
   <script src="network.js"></script>
-  <script src="modals.js"></script>
+  <script src="modal-schedule.js"></script>
+  <script src="modal-channel.js"></script>
+  <script src="modal-settings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
