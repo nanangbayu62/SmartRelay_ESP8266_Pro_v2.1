@@ -1,6 +1,6 @@
 /*
  * ============================================================================
- * SMART RELAY ESP8266 (WEMOS D1 MINI) - PRO v2.1 FINAL (AUTO-DISCOVERY)
+ * SMART RELAY ESP8266 (WEMOS D1 MINI) - PRO v2.1 FINAL (COMPLETE EDITION)
  * ============================================================================
  * Pengaturan Arduino IDE:
  * - Board          : LOLIN(WEMOS) D1 R2 & mini
@@ -15,6 +15,7 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
+#include <ESP8266HTTPUpdateServer.h>
 #include <ESP8266mDNS.h>
 #include <WiFiClientSecure.h>
 #include <PubSubClient.h>
@@ -54,6 +55,7 @@ struct ScheduleItem {
 // VARIABEL GLOBAL
 // ============================================================================
 ESP8266WebServer server(80);
+ESP8266HTTPUpdateServer httpUpdater;
 WiFiClientSecure espSecureClient;
 PubSubClient mqtt(espSecureClient);
 
@@ -76,8 +78,9 @@ String mqttUser = "";
 String mqttPass = "";
 String mqttTopic = "smartrelay/default";
 
-uint8_t relayState[MAX_CHANNELS] = {0};
-uint8_t pinLogic[MAX_CHANNELS]   = {0}; // 0 = Active LOW, 1 = Active HIGH
+uint8_t relayState[MAX_CHANNELS]  = {0};
+uint8_t pinLogic[MAX_CHANNELS]    = {0}; // 0 = Active LOW, 1 = Active HIGH
+uint8_t startupMode[MAX_CHANNELS] = {0}; // 0 = Last State, 1 = Always OFF, 2 = Always ON
 String  chNames[MAX_CHANNELS];
 
 uint32_t timerRemainSec[MAX_CHANNELS] = {0};
@@ -356,6 +359,7 @@ void loadAllConfigs() {
   for (int i = 0; i < MAX_CHANNELS; i++) {
     chNames[i] = "Relay " + String(i + 1);
     pinLogic[i] = 0;
+    startupMode[i] = 0;
     relayState[i] = 0;
   }
 
@@ -371,12 +375,14 @@ void loadAllConfigs() {
   if (LittleFS.exists("/pinmodes.json")) {
     File f = LittleFS.open("/pinmodes.json", "r");
     if (f) {
-      DynamicJsonDocument doc(2048);
+      DynamicJsonDocument doc(3072);
       if (!deserializeJson(doc, f)) {
-        JsonArray modes = doc["modes"];
-        JsonArray names = doc["names"];
+        JsonArray modes   = doc["modes"];
+        JsonArray names   = doc["names"];
+        JsonArray startup = doc["startup"];
         for (int i = 0; i < MAX_CHANNELS; i++) {
-          if (i < (int)modes.size()) pinLogic[i] = modes[i] | 0;
+          if (i < (int)modes.size())   pinLogic[i]    = modes[i] | 0;
+          if (i < (int)startup.size()) startupMode[i] = startup[i] | 0;
           if (i < (int)names.size() && names[i].as<String>().length() > 0) {
             chNames[i] = names[i].as<String>();
           }
@@ -398,6 +404,12 @@ void loadAllConfigs() {
       }
       f.close();
     }
+  }
+
+  // Terapkan aturan Power-On Startup saat listrik baru menyala
+  for (int i = 0; i < MAX_CHANNELS; i++) {
+    if (startupMode[i] == 1) relayState[i] = 0;      // Always OFF
+    else if (startupMode[i] == 2) relayState[i] = 1; // Always ON
   }
 
   if (LittleFS.exists("/wifi.json")) {
@@ -466,12 +478,14 @@ void saveHwModeFile() {
 void savePinModesFile() {
   File f = LittleFS.open("/pinmodes.json", "w");
   if (!f) return;
-  DynamicJsonDocument doc(2048);
-  JsonArray modes = doc.createNestedArray("modes");
-  JsonArray names = doc.createNestedArray("names");
+  DynamicJsonDocument doc(3072);
+  JsonArray modes   = doc.createNestedArray("modes");
+  JsonArray names   = doc.createNestedArray("names");
+  JsonArray startup = doc.createNestedArray("startup");
   for (int i = 0; i < MAX_CHANNELS; i++) {
     modes.add(pinLogic[i]);
     names.add(chNames[i]);
+    startup.add(startupMode[i]);
   }
   serializeJson(doc, f);
   f.close();
@@ -565,6 +579,7 @@ void runScheduleCatchUp() {
 
   bool changed = false;
   for (int c = 0; c < MAX_CHANNELS; c++) {
+    if (startupMode[c] == 1) continue; // Utamakan keamanan Always OFF saat boot
     if (bestAct[c] != -1 && relayState[c] != (uint8_t)bestAct[c]) {
       relayState[c] = (uint8_t)bestAct[c];
       stateDirty = true;
@@ -634,10 +649,10 @@ void tickSecondEngine() {
 }
 
 // ============================================================================
-// SERIALISASI JSON STATE (TERMASUK AUTO-DISCOVERY TOPIC & IP)
+// SERIALISASI JSON STATE & SCHEDULES
 // ============================================================================
 String buildStateJson() {
-  DynamicJsonDocument doc(2048);
+  DynamicJsonDocument doc(2560);
   doc["hwmode"]   = hwMode;
   doc["channels"] = activeChannels;
   doc["i2c"]      = i2cFound;
@@ -649,12 +664,14 @@ String buildStateJson() {
   JsonArray rArr = doc.createNestedArray("relays");
   JsonArray tArr = doc.createNestedArray("timers");
   JsonArray pArr = doc.createNestedArray("pinmodes");
+  JsonArray sArr = doc.createNestedArray("startup");
   JsonArray nArr = doc.createNestedArray("names");
 
   for (int i = 0; i < MAX_CHANNELS; i++) {
     rArr.add(relayState[i]);
     tArr.add(timerRemainSec[i]);
     pArr.add(pinLogic[i]);
+    sArr.add(startupMode[i]);
     nArr.add(chNames[i]);
   }
 
@@ -797,6 +814,7 @@ void handleCommandJson(JsonDocument &doc) {
     int ch = doc["ch"] | -1;
     if (ch >= 0 && ch < MAX_CHANNELS) {
       pinLogic[ch] = (doc["mode"] | 0) ? 1 : 0;
+      if (doc.containsKey("startup")) startupMode[ch] = doc["startup"] | 0;
       if (doc.containsKey("name")) chNames[ch] = doc["name"].as<String>();
       savePinModesFile();
       applyHardwareOutputs();
@@ -867,9 +885,9 @@ void handleCommandJson(JsonDocument &doc) {
     if (wifiSsid.length() > 0) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   } else if (cmd == "scan_wifi") {
     if (mqtt.connected()) {
-    mqtt.publish((mqttTopic + "/wifiscan").c_str(), buildWifiScanJson().c_str(), false);
-  }}
-
+      mqtt.publish((mqttTopic + "/wifiscan").c_str(), buildWifiScanJson().c_str(), false);
+    }
+  }
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
@@ -904,7 +922,7 @@ void manageMQTT() {
 }
 
 // ============================================================================
-// HTTP REST API ENDPOINTS
+// HTTP REST API ENDPOINTS & WIFI SCAN & OTA
 // ============================================================================
 void sendCorsHeaders() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -951,6 +969,7 @@ void handleHttpPinMode() {
   int mode = server.arg("mode").toInt();
   if (ch >= 0 && ch < MAX_CHANNELS) {
     pinLogic[ch] = mode ? 1 : 0;
+    if (server.hasArg("startup")) startupMode[ch] = server.arg("startup").toInt();
     if (server.hasArg("name") && server.arg("name").length() > 0) chNames[ch] = server.arg("name");
     savePinModesFile();
     applyHardwareOutputs();
@@ -1089,7 +1108,6 @@ void handleHttpWifiScan() {
 }
 
 void setupWebServer() {
-  server.on("/wifiscan", HTTP_GET, handleHttpWifiScan);
   server.onNotFound([]() {
     if (server.method() == HTTP_OPTIONS) {
       handleOptions();
@@ -1111,7 +1129,9 @@ void setupWebServer() {
   server.on("/schedule/del",    HTTP_GET, handleHttpScheduleDel);
   server.on("/mqtt",            HTTP_GET, handleHttpMqtt);
   server.on("/wifi",            HTTP_GET, handleHttpWifi);
+  server.on("/wifiscan",        HTTP_GET, handleHttpWifiScan);
 
+  httpUpdater.setup(&server, "/update");
   server.begin();
 }
 
@@ -1123,6 +1143,7 @@ unsigned long lastSecondTickMs = 0;
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_AP_TRIGGER, INPUT_PULLUP);
+  ESP.wdtEnable(5000);
 
   uint32_t chipId = ESP.getChipId();
   char buf[8];
@@ -1145,17 +1166,20 @@ void setup() {
 
   configTime(0, 0, "pool.ntp.org", "id.pool.ntp.org", "google.com");
   mqtt.setBufferSize(8192);
-  mqtt.setKeepAlive(3);
+  mqtt.setKeepAlive(10);
+
   initWiFiAndMDNS();
   setupWebServer();
 
   Serial.println("\n[SmartRelay Pro v2.1] Siap!");
   Serial.println("AP SSID  : " + apSsid);
   Serial.println("mDNS     : http://" + mdnsName + ".local");
+  Serial.println("OTA URL  : http://" + mdnsName + ".local/update");
   Serial.println("Topic    : " + mqttTopic);
 }
 
 void loop() {
+  ESP.wdtFeed();
   server.handleClient();
   MDNS.update();
   manageWiFiAndAP();
