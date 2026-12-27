@@ -1,7 +1,6 @@
 let mqttClient = null;
 let pollInterval = null;
 runtime.mqttDeviceOnline = false;
-runtime.lastSeenMs = 0;
 
 async function probeLocalEndpoint(baseUrl) {
   const ctrl = new AbortController();
@@ -52,18 +51,8 @@ async function discoverAndPoll() {
     runtime.localBaseUrl = '';
     if (runtime.mqttConnected) {
       runtime.activeRoute = 'mqtt';
+      // Hemat kuota: ikuti status LWT real-time dari broker EMQX tanpa spam ping
       runtime.devOnline = runtime.mqttDeviceOnline;
-
-      // Ping di detik ke-3 (3000 ms), nyatakan offline tepat di detik ke-5 (5000 ms)
-      if (runtime.devOnline && runtime.lastSeenMs) {
-        const elapsed = Date.now() - runtime.lastSeenMs;
-        if (elapsed >= 3000 && elapsed < 5000) {
-          mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
-        } else if (elapsed >= 5000) {
-          runtime.mqttDeviceOnline = false;
-          runtime.devOnline = false;
-        }
-      }
     } else {
       runtime.activeRoute = 'none';
       runtime.devOnline = false;
@@ -123,7 +112,6 @@ function connectMqtt() {
 
       if (topic === `${tab.topic}/status`) {
         runtime.mqttDeviceOnline = (payloadStr === 'online');
-        if (runtime.mqttDeviceOnline) runtime.lastSeenMs = Date.now();
         if (!runtime.localBaseUrl) {
           runtime.devOnline = runtime.mqttDeviceOnline;
           if (runtime.devOnline) runtime.activeRoute = 'mqtt';
@@ -175,7 +163,6 @@ function subscribeActiveTab() {
 }
 
 function applyDevicePayload(data) {
-  runtime.lastSeenMs = Date.now();
   const tab = getActiveTab();
   let needSave = false;
 
@@ -258,6 +245,6 @@ async function sendCommand(payloadObj, httpPath = null) {
     return true;
   }
 
-  showToast('Perangkat offline (Tersimpan lokal di Aplikasi)');
+  showToast('Perangkat offline (Tersimpan lokal di APK)');
   return false;
 }
