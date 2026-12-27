@@ -1,5 +1,7 @@
 let mqttClient = null;
 let pollInterval = null;
+runtime.mqttDeviceOnline = false;
+runtime.lastSeenMs = 0;
 
 async function probeLocalEndpoint(baseUrl) {
   const ctrl = new AbortController();
@@ -50,6 +52,17 @@ async function discoverAndPoll() {
     runtime.localBaseUrl = '';
     if (runtime.mqttConnected) {
       runtime.activeRoute = 'mqtt';
+      // Ambil status murni dari MQTT (bukan sisa status dari koneksi lokal)
+      runtime.devOnline = runtime.mqttDeviceOnline;
+
+      // Ping ulang jika sudah >15 detik tanpa kabar
+      if (runtime.devOnline && runtime.lastSeenMs && (Date.now() - runtime.lastSeenMs > 15000)) {
+        mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
+        if (Date.now() - runtime.lastSeenMs > 22000) {
+          runtime.mqttDeviceOnline = false;
+          runtime.devOnline = false;
+        }
+      }
     } else {
       runtime.activeRoute = 'none';
       runtime.devOnline = false;
@@ -63,6 +76,7 @@ function connectMqtt() {
     try { mqttClient.end(true); } catch (e) {}
     mqttClient = null;
   }
+  runtime.mqttDeviceOnline = false;
   const { host, wssPort, user, pass } = appState.mqtt;
   if (!host || typeof mqtt === 'undefined') {
     runtime.mqttConnected = false;
@@ -91,12 +105,14 @@ function connectMqtt() {
 
     mqttClient.on('close', () => {
       runtime.mqttConnected = false;
+      runtime.mqttDeviceOnline = false;
       if (!runtime.localBaseUrl) runtime.devOnline = false;
       updateBadges();
     });
 
     mqttClient.on('error', () => {
       runtime.mqttConnected = false;
+      runtime.mqttDeviceOnline = false;
       updateBadges();
     });
 
@@ -105,14 +121,17 @@ function connectMqtt() {
       const payloadStr = message.toString();
 
       if (topic === `${tab.topic}/status`) {
+        runtime.mqttDeviceOnline = (payloadStr === 'online');
+        if (runtime.mqttDeviceOnline) runtime.lastSeenMs = Date.now();
         if (!runtime.localBaseUrl) {
-          runtime.devOnline = (payloadStr === 'online');
+          runtime.devOnline = runtime.mqttDeviceOnline;
           if (runtime.devOnline) runtime.activeRoute = 'mqtt';
           updateBadges();
         }
       } else if (topic === `${tab.topic}/state`) {
         try {
           const data = JSON.parse(payloadStr);
+          runtime.mqttDeviceOnline = true;
           runtime.devOnline = true;
           if (!runtime.localBaseUrl) runtime.activeRoute = 'mqtt';
           applyDevicePayload(data);
@@ -138,12 +157,14 @@ function connectMqtt() {
     });
   } catch (e) {
     runtime.mqttConnected = false;
+    runtime.mqttDeviceOnline = false;
     updateBadges();
   }
 }
 
 function subscribeActiveTab() {
   if (!mqttClient || !mqttClient.connected) return;
+  runtime.mqttDeviceOnline = false;
   const tab = getActiveTab();
   mqttClient.subscribe(`${tab.topic}/status`);
   mqttClient.subscribe(`${tab.topic}/state`);
@@ -153,6 +174,7 @@ function subscribeActiveTab() {
 }
 
 function applyDevicePayload(data) {
+  runtime.lastSeenMs = Date.now();
   const tab = getActiveTab();
   let needSave = false;
 
