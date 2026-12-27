@@ -37,12 +37,16 @@ Sistem kontrol saklar & relay pintar berbasis **ESP8266 (Wemos D1 Mini)** dengan
 
 🔌 Wiring Hardware (Wemos D1 Mini)
 
-
 Pin Wemos D1 Mini	GPIO	Fungsi
+
 D1	GPIO 5	SCL (Mode I2C) / Relay CH 1 (Mode 4 Direct)
+
 D2	GPIO 4	SDA (Mode I2C) / Relay CH 2 (Mode 4 Direct)
+
 D5	GPIO 14	Relay CH 3 (Mode 4 Direct)
+
 D6	GPIO 12	Relay CH 4 (Mode 4 Direct)
+
 D3	GPIO 0	Pemicu AP Darurat (Tahan ke GND selama 3 detik)
 
 Catatan: Jangan menghubungkan pin D3 ke GND saat proses booting atau upload firmware.
