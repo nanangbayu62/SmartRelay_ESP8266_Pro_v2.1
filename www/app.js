@@ -82,6 +82,10 @@ function showToast(msg) {
 }
 
 function toggleRelay(ch) {
+  if (!runtime.devOnline) {
+    showToast('Perangkat offline, tidak dapat mengubah relay');
+    return;
+  }
   const nextState = runtime.relays[ch] === 1 ? 0 : 1;
   runtime.relays[ch] = nextState;
   renderGrid();
