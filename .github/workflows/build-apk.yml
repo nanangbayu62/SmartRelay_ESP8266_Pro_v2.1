@@ -28,6 +28,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Download MQTT.js Locally for Offline APK
+        run: curl -L https://unpkg.com -o www/mqtt.min.js
+
       - name: Install Dependencies
         run: npm install
 
@@ -42,11 +45,14 @@ jobs:
             echo "assets/icon.png tidak ditemukan, menggunakan ikon default."
           fi
 
-      - name: Enable Cleartext Traffic in AndroidManifest
+      - name: Configure AndroidManifest (Cleartext & Internet)
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "usesCleartextTraffic" "$MANIFEST"; then
             sed -i 's/<application/<application android:usesCleartextTraffic="true"/g' "$MANIFEST"
+          fi
+          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET" \/>\n    <application/g' "$MANIFEST"
           fi
 
       - name: Sync Web Assets to Android
