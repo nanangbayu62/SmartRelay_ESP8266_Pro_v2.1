@@ -155,4 +155,4 @@ renderGrid();
 updateBadges();
 connectMqtt();
 discoverAndPoll();
-pollInterval = setInterval(discoverAndPoll, 3500);
+pollInterval = setInterval(discoverAndPoll, 1000);
