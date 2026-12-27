@@ -29,7 +29,11 @@ jobs:
           java-version: '17'
 
       - name: Download MQTT.js Locally for Offline APK
-        run: curl -L https://unpkg.com -o www/mqtt.min.js
+        run: |
+          npm install mqtt@5.10.1 --no-save
+          cp node_modules/mqtt/dist/mqtt.min.js www/mqtt.min.js
+          ls -lh www/mqtt.min.js
+
 
       - name: Install Dependencies
         run: npm install
