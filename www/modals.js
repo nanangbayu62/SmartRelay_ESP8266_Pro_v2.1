@@ -200,7 +200,7 @@ function renderChannelSchedules() {
 }
 
 // =========================================================================
-// MODAL PENGATURAN (GERIGI)
+// MODAL PENGATURAN (GERIGI) & SCAN WIFI
 // =========================================================================
 function openSettings() {
   const tab = getActiveTab();
@@ -329,6 +329,55 @@ function saveMqttConfig() {
 
   connectMqtt();
   showToast('Konfigurasi MQTT disimpan & dikirim ke ESP');
+}
+
+let isScanningWifi = false;
+
+async function scanWifiNetworks(force = false) {
+  if (isScanningWifi) return;
+  const listEl = document.getElementById('wifiSsidList');
+  if (!force && listEl && listEl.options.length > 0) return;
+
+  const statusEl = document.getElementById('wifiScanStatus');
+  if (statusEl) statusEl.textContent = '(Memindai...)';
+  isScanningWifi = true;
+
+  try {
+    if (runtime.localBaseUrl) {
+      const res = await fetch(`${runtime.localBaseUrl}/wifiscan`, { cache: 'no-store' });
+      if (res.ok) {
+        const networks = await res.json();
+        populateWifiList(networks);
+      }
+    } else if (mqttClient && mqttClient.connected) {
+      const tab = getActiveTab();
+      mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'scan_wifi' }));
+    } else {
+      if (statusEl) statusEl.textContent = '(ESP offline)';
+    }
+  } catch (e) {
+    if (statusEl) statusEl.textContent = '(Gagal scan)';
+  } finally {
+    isScanningWifi = false;
+  }
+}
+
+function populateWifiList(networks) {
+  const listEl = document.getElementById('wifiSsidList');
+  const statusEl = document.getElementById('wifiScanStatus');
+  if (!listEl || !Array.isArray(networks)) return;
+
+  const unique = [];
+  networks.sort((a, b) => (b.rssi || -100) - (a.rssi || -100)).forEach(n => {
+    if (n.ssid && !unique.some(u => u.ssid === n.ssid)) unique.push(n);
+  });
+
+  listEl.innerHTML = unique.map(n => {
+    const lock = n.enc ? '🔒' : '🔓';
+    return `<option value="${escapeHtml(n.ssid)}">${lock} ${n.rssi} dBm</option>`;
+  }).join('');
+
+  if (statusEl) statusEl.textContent = `(${unique.length} ditemukan)`;
 }
 
 function saveWifiConfig() {
