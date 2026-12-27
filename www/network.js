@@ -5,7 +5,7 @@ runtime.lastSeenMs = 0;
 
 async function probeLocalEndpoint(baseUrl) {
   const ctrl = new AbortController();
-  const id = setTimeout(() => ctrl.abort(), 1800);
+  const id = setTimeout(() => ctrl.abort(), 1200);
   try {
     const res = await fetch(`${baseUrl}/status`, { signal: ctrl.signal, cache: 'no-store' });
     clearTimeout(id);
@@ -52,13 +52,14 @@ async function discoverAndPoll() {
     runtime.localBaseUrl = '';
     if (runtime.mqttConnected) {
       runtime.activeRoute = 'mqtt';
-      // Ambil status murni dari MQTT (bukan sisa status dari koneksi lokal)
       runtime.devOnline = runtime.mqttDeviceOnline;
 
-      // Ping ulang jika sudah >15 detik tanpa kabar
-      if (runtime.devOnline && runtime.lastSeenMs && (Date.now() - runtime.lastSeenMs > 15000)) {
-        mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
-        if (Date.now() - runtime.lastSeenMs > 22000) {
+      // Ping di detik ke-3 (3000 ms), nyatakan offline tepat di detik ke-5 (5000 ms)
+      if (runtime.devOnline && runtime.lastSeenMs) {
+        const elapsed = Date.now() - runtime.lastSeenMs;
+        if (elapsed >= 3000 && elapsed < 5000) {
+          mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
+        } else if (elapsed >= 5000) {
           runtime.mqttDeviceOnline = false;
           runtime.devOnline = false;
         }
@@ -257,6 +258,6 @@ async function sendCommand(payloadObj, httpPath = null) {
     return true;
   }
 
-  showToast('Perangkat offline (Tersimpan lokal di APK)');
+  showToast('Perangkat offline (Tersimpan lokal di Aplikasi)');
   return false;
 }
