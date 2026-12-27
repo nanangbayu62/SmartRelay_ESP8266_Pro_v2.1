@@ -215,11 +215,14 @@
         <div class="row-2">
           <div class="field">
             <label>Username</label>
-            <input type="text" id="cfgMqttUser" value="USER_MQTT" />
+            <input type="text" id="cfgMqttUser" placeholder="Username MQTT" />
           </div>
           <div class="field">
             <label>Password</label>
-            <input type="password" id="cfgMqttPass" placeholder="••••••••" />
+            <div class="pass-wrap">
+              <input type="password" id="cfgMqttPass" placeholder="••••••••" />
+              <button type="button" class="eye-btn" onclick="togglePass('cfgMqttPass', this)">👁</button>
+            </div>
           </div>
         </div>
         <button class="btn btn-primary" onclick="saveMqttConfig()">Simpan Broker ke APK & Kirim ke ESP</button>
@@ -229,15 +232,22 @@
         <div class="sec-title">5. Pengaturan WiFi ESP8266</div>
         <div class="row-2">
           <div class="field">
-            <label>SSID WiFi Rumah</label>
-            <input type="text" id="cfgWifiSsid" placeholder="Nama WiFi" />
+            <label>SSID WiFi Rumah <span id="wifiScanStatus" style="color:var(--primary); font-weight:400;"></span></label>
+            <input type="text" id="cfgWifiSsid" list="wifiSsidList" placeholder="Tap untuk scan / ketik SSID" onfocus="scanWifiNetworks()" />
+            <datalist id="wifiSsidList"></datalist>
           </div>
           <div class="field">
             <label>Password WiFi</label>
-            <input type="password" id="cfgWifiPass" placeholder="Password WiFi" />
+            <div class="pass-wrap">
+              <input type="password" id="cfgWifiPass" placeholder="Password WiFi" />
+              <button type="button" class="eye-btn" onclick="togglePass('cfgWifiPass', this)">👁</button>
+            </div>
           </div>
         </div>
-        <button class="btn btn-secondary" onclick="saveWifiConfig()">Kirim Pengaturan WiFi ke ESP</button>
+        <div class="row-2">
+          <button class="btn btn-secondary btn-sm" onclick="scanWifiNetworks(true)">📡 Scan WiFi</button>
+          <button class="btn btn-primary btn-sm" onclick="saveWifiConfig()">Kirim WiFi ke ESP</button>
+        </div>
 
       </div>
     </div>
