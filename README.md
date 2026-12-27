@@ -58,13 +58,6 @@ Catatan: Jangan menghubungkan pin D3 ke GND saat proses booting atau upload firm
 	• ArduinoJson (v6.21.5 atau v7.x)
 	• PubSubClient (v2.8+)
 
-📱 Cara Build APK Android via GitHub Actions
-
-1. Upload seluruh struktur folder di atas ke repository GitHub Anda.
-2. Buka tab Actions pada halaman repository GitHub.
-3. Workflow Build Android APK (Capacitor) akan berjalan otomatis setiap ada perubahan pada folder www/, assets/, atau file konfigurasi APK (dan mengabaikan perubahan pada folder firmware/).
-4. Setelah status berubah menjadi hijau (centang), klik workflow tersebut dan unduh file SmartRelay-Pro-v2.1-Debug-APK pada bagian Artifacts.
-
 🚀 Langkah Konfigurasi Awal
 
 1. Nyalakan Wemos D1 Mini yang sudah diisi firmware SmartRelay_Pro_v2.1.ino.
