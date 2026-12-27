@@ -1145,7 +1145,7 @@ void setup() {
 
   configTime(0, 0, "pool.ntp.org", "id.pool.ntp.org", "google.com");
   mqtt.setBufferSize(8192);
-
+  mqtt.setKeepAlive(3);
   initWiFiAndMDNS();
   setupWebServer();
 
