@@ -5,7 +5,7 @@ const DEFAULT_STATE = {
     host: '',
     wssPort: 8084,
     tlsPort: 8883,
-    user: 'nanangbayu',
+    user: '',
     pass: ''
   },
   activeTabIndex: 0,
