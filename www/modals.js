@@ -212,7 +212,7 @@ function openSettings() {
   document.getElementById('cfgMqttHost').value = appState.mqtt.host || '';
   document.getElementById('cfgMqttWssPort').value = appState.mqtt.wssPort || 8084;
   document.getElementById('cfgMqttTlsPort').value = appState.mqtt.tlsPort || 8883;
-  document.getElementById('cfgMqttUser').value = appState.mqtt.user || 'nanangbayu';
+  document.getElementById('cfgMqttUser').value = appState.mqtt.user || '';
   document.getElementById('cfgMqttPass').value = appState.mqtt.pass || '';
 
   renderTabManagerList();
