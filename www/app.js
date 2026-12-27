@@ -109,6 +109,14 @@ function closeModalOnBg(e, id) {
   if (e.target.id === id) closeModal(id);
 }
 
+function togglePass(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const isHidden = inp.type === 'password';
+  inp.type = isHidden ? 'text' : 'password';
+  btn.textContent = isHidden ? '🙈' : '👁';
+}
+
 function updateEspClockDisplay() {
   const el = document.getElementById('lblEspTime');
   if (!runtime.espEpoch) {
