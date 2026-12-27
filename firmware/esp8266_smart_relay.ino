@@ -119,6 +119,7 @@ void saveHwModeFile();
 void saveWifiFile();
 void saveMqttFile();
 void runScheduleCatchUp();
+String buildWifiScanJson();
 
 // ============================================================================
 // UTILITAS WAKTU (NTP + MANUAL SYNC HP)
@@ -864,7 +865,11 @@ void handleCommandJson(JsonDocument &doc) {
     wifiPass = doc["pass"] | "";
     saveWifiFile();
     if (wifiSsid.length() > 0) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-  }
+  } else if (cmd == "scan_wifi") {
+    if (mqtt.connected()) {
+    mqtt.publish((mqttTopic + "/wifiscan").c_str(), buildWifiScanJson().c_str(), false);
+  }}
+
 }
 
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
@@ -1060,7 +1065,31 @@ void handleHttpWifi() {
   }
 }
 
+String buildWifiScanJson() {
+  int n = WiFi.scanNetworks();
+  DynamicJsonDocument doc(2048);
+  JsonArray arr = doc.to<JsonArray>();
+  for (int i = 0; i < n && i < 20; i++) {
+    String s = WiFi.SSID(i);
+    if (s.length() == 0) continue;
+    JsonObject obj = arr.createNestedObject();
+    obj["ssid"] = s;
+    obj["rssi"] = WiFi.RSSI(i);
+    obj["enc"]  = (WiFi.encryptionType(i) != ENC_TYPE_NONE) ? 1 : 0;
+  }
+  WiFi.scanDelete();
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
+void handleHttpWifiScan() {
+  sendCorsHeaders();
+  server.send(200, "application/json", buildWifiScanJson());
+}
+
 void setupWebServer() {
+  server.on("/wifiscan", HTTP_GET, handleHttpWifiScan);
   server.onNotFound([]() {
     if (server.method() == HTTP_OPTIONS) {
       handleOptions();
