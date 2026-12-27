@@ -129,6 +129,11 @@ function connectMqtt() {
             renderChannelSchedules();
           }
         } catch (e) {}
+      } else if (topic === `${tab.topic}/wifiscan`) {
+        try {
+          const networks = JSON.parse(payloadStr);
+          populateWifiList(networks);
+        } catch (e) {}
       }
     });
   } catch (e) {
@@ -143,6 +148,7 @@ function subscribeActiveTab() {
   mqttClient.subscribe(`${tab.topic}/status`);
   mqttClient.subscribe(`${tab.topic}/state`);
   mqttClient.subscribe(`${tab.topic}/schedules`);
+  mqttClient.subscribe(`${tab.topic}/wifiscan`);
   mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
 }
 
