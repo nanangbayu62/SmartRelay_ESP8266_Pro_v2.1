@@ -1,0 +1,17 @@
+{
+  "name": "smart-relay-pro",
+  "version": "2.1.0",
+  "description": "Smart Relay ESP8266 Pro v2.1 Controller",
+  "main": "www/index.html",
+  "scripts": {
+    "build": "echo 'Static web assets ready'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.1.2"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "com.smartrelay.pro",
+  "appName": "Smart Relay Pro",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
