@@ -196,19 +196,50 @@ function openOtaPage() {
   window.open(`${runtime.localBaseUrl}/update`, '_blank');
 }
 
-function exportBackupJson() {
+async function exportBackupJson() {
   const dataStr = JSON.stringify(appState, null, 2);
-  const blob = new Blob([dataStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
   const dateTag = new Date().toISOString().slice(0, 10);
-  a.href = url;
-  a.download = `SmartRelay_Backup_${dateTag}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('File backup JSON berhasil diunduh');
+  const fileName = `SmartRelay_Backup_${dateTag}.json`;
+
+  try {
+    const file = new File([dataStr], fileName, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: 'Backup Smart Relay Pro',
+        text: 'File backup konfigurasi Smart Relay Pro v2.1',
+        files: [file]
+      });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(dataStr);
+    showToast('Backup disalin ke Clipboard! Tempelkan di catatan/WA untuk menyimpan.');
+  } catch (e) {
+    prompt('Salin semua teks backup di bawah ini:', dataStr);
+  }
+}
+
+function applyImportedState(rawText) {
+  try {
+    const imported = JSON.parse(rawText);
+    if (!imported || !Array.isArray(imported.tabs) || !imported.tabs.length) {
+      return showToast('Format data backup tidak valid');
+    }
+    appState = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), imported);
+    saveAppState();
+    renderTabs();
+    renderGrid();
+    connectMqtt();
+    discoverAndPoll();
+    closeModal('modalSettings');
+    showToast('Backup konfigurasi berhasil dipulihkan!');
+  } catch (err) {
+    showToast('Gagal membaca format JSON backup');
+  }
 }
 
 function importBackupJson(event) {
@@ -216,23 +247,20 @@ function importBackupJson(event) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = function(e) {
-    try {
-      const imported = JSON.parse(e.target.result);
-      if (!imported || !Array.isArray(imported.tabs) || !imported.tabs.length) {
-        return showToast('Format file backup tidak valid');
-      }
-      appState = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), imported);
-      saveAppState();
-      renderTabs();
-      renderGrid();
-      connectMqtt();
-      discoverAndPoll();
-      closeModal('modalSettings');
-      showToast('Backup konfigurasi berhasil dipulihkan!');
-    } catch (err) {
-      showToast('Gagal membaca file JSON');
-    }
+    applyImportedState(e.target.result);
     event.target.value = '';
   };
   reader.readAsText(file);
+}
+
+async function importBackupFromText() {
+  let clipText = '';
+  try {
+    clipText = await navigator.clipboard.readText();
+  } catch (e) {}
+
+  const input = prompt('Tempelkan (Paste) teks JSON backup di sini:', clipText || '');
+  if (input && input.trim()) {
+    applyImportedState(input.trim());
+  }
 }
