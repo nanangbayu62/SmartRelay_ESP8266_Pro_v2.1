@@ -17,7 +17,7 @@
     </div>
     <div class="header-right">
       <div id="badgeMqtt" class="badge"><span class="dot"></span>MQTT</div>
-      <div id="badgeDev" class="badge"><span class="dot"></span>DEV</div>
+      <div id="badgeDev" class="badge" onclick="checkDevicePing()" title="Ketuk untuk cek status perangkat"><span class="dot"></span>DEV</div>
       <button class="icon-btn" onclick="openGlobalScheduleModal()" title="Penjadwalan Otomatis">
         📅
         <span id="schedBadgeCount" class="sched-count-dot">0</span>
@@ -262,10 +262,11 @@
         <div class="sec-title">6. OTA Firmware & Backup Konfigurasi</div>
         <button class="btn btn-secondary" onclick="openOtaPage()">🚀 Buka Halaman OTA Update Firmware (.bin)</button>
         <div class="row-2">
-          <button class="btn btn-secondary btn-sm" onclick="exportBackupJson()">⬇ Ekspor Backup (.json)</button>
-          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('importFile').click()">⬆ Impor Backup (.json)</button>
-          <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importBackupJson(event)" />
+          <button class="btn btn-secondary btn-sm" onclick="exportBackupJson()">📤 Ekspor / Bagikan Backup</button>
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('importFile').click()">📥 Impor File (.json)</button>
+          <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none" onchange="importBackupJson(event)" />
         </div>
+        <button class="btn btn-secondary btn-sm" onclick="importBackupFromText()">📋 Pulihkan dari Teks / Clipboard</button>
 
       </div>
     </div>
