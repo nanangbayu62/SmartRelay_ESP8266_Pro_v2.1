@@ -108,6 +108,33 @@ function toggleRelay(ch) {
   sendCommand({ cmd: 'set', ch, state: nextState }, `/relay?ch=${ch}&state=${nextState}`);
 }
 
+function checkDevicePing() {
+  if (!runtime.localBaseUrl && !runtime.mqttConnected) {
+    runtime.devOnline = false;
+    updateBadges();
+    showToast('Jaringan & Broker MQTT terputus');
+    return;
+  }
+
+  showToast('Mengecek koneksi perangkat...');
+  clearTimeout(ackTimer);
+  ackTimer = setTimeout(() => {
+    runtime.mqttDeviceOnline = false;
+    runtime.devOnline = false;
+    runtime.localBaseUrl = '';
+    renderGrid();
+    updateBadges();
+    showToast('Perangkat tidak merespons (Offline)');
+  }, 2500);
+
+  if (runtime.localBaseUrl) {
+    discoverAndPoll();
+  } else if (mqttClient && mqttClient.connected) {
+    const tab = getActiveTab();
+    mqttClient.publish(`${tab.topic}/cmd`, JSON.stringify({ cmd: 'get_state' }));
+  }
+}
+
 function switchTab(index) {
   if (index < 0 || index >= appState.tabs.length) return;
   clearTimeout(ackTimer);
