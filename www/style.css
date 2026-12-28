@@ -51,6 +51,9 @@ header {
 .badge.err { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
 .badge.err .dot { background: #ef4444; }
 
+#badgeDev { cursor: pointer; user-select: none; }
+#badgeDev:active { transform: scale(0.94); }
+
 .icon-btn {
   background: var(--surface); border: 1px solid var(--border);
   color: var(--text); width: 34px; height: 34px; border-radius: 10px;
